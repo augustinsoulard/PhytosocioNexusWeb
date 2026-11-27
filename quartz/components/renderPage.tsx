@@ -71,8 +71,18 @@ export function pageResources(
     }
   })
 
-  const contentIndexPath = joinSegments(baseDir, "static/contentIndex.json")
-  const contentIndexScript = `const fetchData = fetch("${contentIndexPath}").then(data => data.json())`
+  // Lightweight search index emitted by the SearchIndex emitter: title + tags +
+  // truncated content only, so the fetch/parse/FlexSearch build stay fast.
+  const searchIndexPath = joinSegments(baseDir, "static/searchIndex.json")
+  // `cache: "force-cache"` lets the browser reuse the HTTP cache (304 revalidation
+  // with the server's Cache-Control: no-cache) across full page loads, and the
+  // JSON parsing is deferred to idle time so it never blocks first paint or the
+  // search overlay opening.
+  const searchIndexScript = `const fetchData = fetch("${searchIndexPath}", { cache: "force-cache" }).then((resp) => new Promise((resolve) => {
+  const parse = () => resp.json().then(resolve, () => resolve({}))
+  if (typeof requestIdleCallback === "function") requestIdleCallback(parse, { timeout: 1500 })
+  else setTimeout(parse, 0)
+}), () => ({}))`
 
   const resources: StaticResources = {
     css: [
@@ -92,11 +102,16 @@ export function pageResources(
         loadTime: "beforeDOMReady",
         contentType: "inline",
         spaPreserve: true,
-        script: contentIndexScript,
+        script: searchIndexScript,
       },
       ...resolvedJs,
     ],
-    additionalHead: staticResources.additionalHead,
+    // prefetch the search index so it is already in the HTTP cache on the next
+    // full page load (SPA navigations keep `fetchData` in memory via spaPreserve)
+    additionalHead: [
+      ...staticResources.additionalHead,
+      <link rel="prefetch" href={searchIndexPath} />,
+    ],
   }
 
   resources.js.push({

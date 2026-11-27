@@ -474,10 +474,19 @@ export async function handleBuild(argv) {
         await serveHandler(req, res, {
           public: argv.output,
           directoryListing: false,
+          // emit ETags so conditional requests (If-None-Match) get a cheap 304
+          // instead of re-downloading rebuilt files such as the search index
+          etag: true,
           headers: [
             {
               source: "**/*.*",
               headers: [{ key: "Content-Disposition", value: "inline" }],
+            },
+            {
+              // JSON indexes are rebuilt on every deploy: always revalidate
+              // (cheap 304 via Last-Modified) instead of re-downloading them
+              source: "static/*.json",
+              headers: [{ key: "Cache-Control", value: "no-cache" }],
             },
             {
               source: "**/*.webp",
