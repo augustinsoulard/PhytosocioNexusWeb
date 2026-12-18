@@ -1,3 +1,9 @@
 @use "./variables.scss" as *;
 
 // put your custom CSS here!
+
+// Search is title-only (see quartz/plugins/emitters/searchIndex.ts): result
+// cards have no content excerpt, so hide the empty description paragraph.
+.result-card > p.card-description:empty {
+  display: none;
+}
